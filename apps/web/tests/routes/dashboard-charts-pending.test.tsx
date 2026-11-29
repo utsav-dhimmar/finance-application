@@ -109,8 +109,10 @@ describe("/dashboard lazy chart slots", () => {
 		stubDashboardEndpoints();
 		await renderRoute(<DashboardPage />, "/dashboard");
 		// The shell is interactive first: summary cards render while the
-		// chart import is still pending.
-		expect(screen.getByText("Net cash flow")).toBeTruthy();
+		// chart import is still pending. findBy tolerates the page's auth
+		// query settling one tick after the router reports ready — a
+		// synchronous getByText here raced that tick on slower runners.
+		await screen.findByText("Net cash flow");
 		expect(screen.getByText("Expenses by category")).toBeTruthy();
 		expect(document.querySelector('[data-slot="skeleton"]')).toBeTruthy();
 		expect(screen.queryByTestId("mock-category-chart")).toBeNull();

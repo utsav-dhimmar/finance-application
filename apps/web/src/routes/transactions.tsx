@@ -37,6 +37,7 @@ import {
 } from "@tanstack/react-table";
 import {
 	ChevronLeft,
+	Banknote,
 	ChevronRight,
 	Download,
 	Eye,
@@ -60,6 +61,7 @@ import { TransactionFormDialog } from "@/components/transactions/transaction-for
 import { RestoreTransferDialog } from "@/components/transfers/restore-transfer-dialog";
 import { TransferDetailDialog } from "@/components/transfers/transfer-detail-dialog";
 import { TransferFormDialog } from "@/components/transfers/transfer-form-dialog";
+import { WithdrawCashDialog } from "@/components/transfers/withdraw-cash-dialog";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useMe } from "@/hooks/use-auth";
 import { useCategories } from "@/hooks/use-categories";
@@ -391,6 +393,7 @@ export function TransactionsPage() {
 
 	const [createOpen, setCreateOpen] = useState(false);
 	const [createTransferOpen, setCreateTransferOpen] = useState(false);
+	const [withdrawOpen, setWithdrawOpen] = useState(false);
 	const [editing, setEditing] = useState<{
 		kind: "transaction" | "transfer";
 		row: ActivityItem;
@@ -804,6 +807,14 @@ export function TransactionsPage() {
 							New transfer
 						</Button>
 						<Button
+							variant="outline"
+							onClick={() => setWithdrawOpen(true)}
+							className="gap-1.5 shadow-xs"
+						>
+							<Banknote aria-hidden="true" className="size-4" />
+							Withdraw cash
+						</Button>
+						<Button
 							onClick={() => setCreateOpen(true)}
 							className="gap-1.5 shadow-xs"
 						>
@@ -1046,6 +1057,7 @@ export function TransactionsPage() {
 				open={createTransferOpen}
 				onOpenChange={setCreateTransferOpen}
 			/>
+			<WithdrawCashDialog open={withdrawOpen} onOpenChange={setWithdrawOpen} />
 			{editing &&
 				(editing.kind === "transaction" ? (
 					<TransactionFormDialog

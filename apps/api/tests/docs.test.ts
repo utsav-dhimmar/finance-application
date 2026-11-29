@@ -70,6 +70,39 @@ describe("GET /api/openapi (enabled)", () => {
 		expect(doc.paths["/api/accounts/:id"]?.delete).toBeDefined();
 		expect(doc.paths["/api/categories/:id"]?.delete).toBeDefined();
 	});
+
+	it("documents cashWithdrawnMinor on the report summary response", async () => {
+		const res = await app.request("/api/openapi", undefined, DOCS_ENV);
+		expect(res.status).toBe(200);
+		const doc = (await res.json()) as {
+			paths: Record<
+				string,
+				Record<
+					string,
+					{
+						responses?: Record<
+							string,
+							{
+								content?: Record<
+									string,
+									{
+										schema?: {
+											properties?: Record<string, { type?: string }>;
+										};
+									}
+								>;
+							}
+						>;
+					}
+				>
+			>;
+		};
+		const schema = doc.paths["/api/reports/summary"]?.get?.responses?.["200"]
+			?.content?.["application/json"]?.schema;
+		expect(schema?.properties?.cashWithdrawnMinor).toMatchObject({
+			type: "integer",
+		});
+	});
 });
 
 describe("GET /api/docs (enabled)", () => {

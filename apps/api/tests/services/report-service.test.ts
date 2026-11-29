@@ -20,6 +20,12 @@ function createFakes(
 		status: string;
 		categoryId: string;
 	}>,
+	withdrawalSeed: Array<{
+		userId: string;
+		amountMinor: number;
+		date: string;
+		status: string;
+	}> = [],
 ) {
 	const categoryNames = new Map<string, string | null>([
 		["cat-food", "Groceries"],
@@ -104,6 +110,25 @@ function createFakes(
 		}),
 	};
 
+	const transfers = {
+		sumCashWithdrawnInRange: vi.fn(
+			async (userId: string, from: string, to: string) => {
+				let total = 0;
+				for (const row of withdrawalSeed) {
+					if (
+						row.userId === userId &&
+						(row.status === "active" || row.status === "archived") &&
+						row.date >= from &&
+						row.date <= to
+					) {
+						total += row.amountMinor;
+					}
+				}
+				return total;
+			},
+		),
+	};
+
 	function accountRow(overrides: Partial<Account> & { id: string }): Account {
 		return {
 			userId: "user-1",
@@ -147,12 +172,13 @@ function createFakes(
 		),
 	};
 
-	return { transactions, accounts };
+	return { transactions, transfers, accounts };
 }
 
 function createService(fakes: ReturnType<typeof createFakes>) {
 	return createReportService({
 		transactions: fakes.transactions,
+		transfers: fakes.transfers,
 		accounts: fakes.accounts,
 	});
 }
@@ -648,5 +674,65 @@ describe("report service — empty data", () => {
 				(b) => b.incomeMinor === 0 && b.expenseMinor === 0,
 			),
 		).toBe(true);
+	});
+});
+
+describe("report service — cash withdrawn", () => {
+	it("reports the period's withdrawal total alongside unchanged income and expense", async () => {
+		const fakes = createFakes(
+			[
+				{
+					id: "t1",
+					userId: "user-1",
+					type: "income",
+					amountMinor: 50_000,
+					date: "2026-01-10",
+					status: "active",
+					categoryId: "cat-food",
+				},
+				{
+					id: "t2",
+					userId: "user-1",
+					type: "expense",
+					amountMinor: 20_000,
+					date: "2026-01-15",
+					status: "active",
+					categoryId: "cat-food",
+				},
+			],
+			[
+				{ userId: "user-1", amountMinor: 5_000, date: "2026-01-05", status: "active" },
+				{ userId: "user-1", amountMinor: 2_500, date: "2026-01-20", status: "archived" },
+				{ userId: "user-1", amountMinor: 9_999, date: "2026-01-25", status: "deleted" },
+			],
+		);
+		const outcome = await createService(fakes).summary("user-1", {
+			month: "2026-01",
+		});
+		if (!outcome.ok) {
+			throw new Error("expected a summary");
+		}
+		// Archived withdrawals count, deleted ones never do.
+		expect(outcome.value.cashWithdrawnMinor).toBe(7_500);
+		// Withdrawals never enter income, expense, or net cash flow.
+		expect(outcome.value.incomeMinor).toBe(50_000);
+		expect(outcome.value.expenseMinor).toBe(20_000);
+		expect(outcome.value.netCashFlowMinor).toBe(30_000);
+	});
+
+	it("passes the resolved inclusive bounds through to the transfer query", async () => {
+		const fakes = createFakes([]);
+		const outcome = await createService(fakes).summary("user-1", {
+			month: "2026-02",
+		});
+		if (!outcome.ok) {
+			throw new Error("expected a summary");
+		}
+		expect(fakes.transfers.sumCashWithdrawnInRange).toHaveBeenCalledWith(
+			"user-1",
+			"2026-02-01",
+			"2026-02-28",
+		);
+		expect(outcome.value.cashWithdrawnMinor).toBe(0);
 	});
 });

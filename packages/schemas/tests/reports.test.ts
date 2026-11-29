@@ -179,6 +179,7 @@ describe("response schemas", () => {
 			incomeMinor: 100000,
 			expenseMinor: 80000,
 			netCashFlowMinor: 20000,
+			cashWithdrawnMinor: 5000,
 			categoryBreakdown: [breakdownItem],
 			comparison: [{ label: "2026-01-01", incomeMinor: 0, expenseMinor: 0 }],
 			accounts: [

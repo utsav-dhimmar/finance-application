@@ -23,6 +23,7 @@ import {
 	ArrowDownRight,
 	ArrowLeftRight,
 	ArrowUpRight,
+	Banknote,
 	CreditCard,
 	Plus,
 	RefreshCw,
@@ -220,6 +221,7 @@ export function DashboardPage() {
 	const periodHasActivity =
 		(reportData?.incomeMinor ?? 0) !== 0 ||
 		(reportData?.expenseMinor ?? 0) !== 0 ||
+		(reportData?.cashWithdrawnMinor ?? 0) !== 0 ||
 		(reportData?.categoryBreakdown.length ?? 0) > 0;
 	const activityRows =
 		activity.data?.activity.slice(0, ACTIVITY_FEED_ROWS) ?? [];
@@ -343,7 +345,7 @@ export function DashboardPage() {
 						<Skeleton className="h-32 w-full rounded-xl" />
 					</div>
 				) : reportData !== undefined ? (
-					<div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
 						<Card className="p-5">
 							<CardHeader className="flex flex-row items-center justify-between pb-2">
 								<CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -379,6 +381,22 @@ export function DashboardPage() {
 								</div>
 								<CardDescription className="mt-1 text-xs text-muted-foreground">
 									Spent during {periodLabel(period)}
+								</CardDescription>
+							</CardContent>
+						</Card>
+						<Card className="p-5">
+							<CardHeader className="flex flex-row items-center justify-between pb-2">
+								<CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+									Cash withdrawn
+								</CardTitle>
+								<Banknote aria-hidden="true" className="size-4 text-foreground" />
+							</CardHeader>
+							<CardContent>
+								<div className="font-mono text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+									{formatPaise(reportData.cashWithdrawnMinor)}
+								</div>
+								<CardDescription className="mt-1 text-xs text-muted-foreground">
+									Moved to cash during {periodLabel(period)}
 								</CardDescription>
 							</CardContent>
 						</Card>

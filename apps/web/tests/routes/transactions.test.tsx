@@ -99,6 +99,11 @@ function stubActivityApi(
 	const fetchMock = vi.fn(
 		async (input: RequestInfo | string, init?: RequestInit) => {
 			const url = typeof input === "string" ? input : input.url;
+			// Overrides win first so a test can replace any default endpoint.
+			const override = overrides[url];
+			if (override) {
+				return override(init);
+			}
 			if (url === "/api/auth/me") {
 				return jsonResponse(200, sessionUser);
 			}
@@ -157,32 +162,28 @@ function stubActivityApi(
 						},
 						{
 							id: "cat-2",
-							name: "Salary",
-							type: "income",
-							color: null,
-							icon: null,
-							status: "active",
-							archivedAt: null,
-							deletedAt: null,
-							createdAt: "",
-							updatedAt: "",
-						},
-					],
-				});
-			}
-			const override = overrides[url];
-			if (override) {
-				return override(init);
-			}
-			return jsonResponse(404, {
-				error: {
-					code: "NOT_FOUND",
-					message: "Resource not found",
-					details: [],
-				},
+						name: "Salary",
+						type: "income",
+						color: null,
+						icon: null,
+						status: "active",
+						archivedAt: null,
+						deletedAt: null,
+						createdAt: "",
+						updatedAt: "",
+					},
+				],
 			});
-		},
-	);
+		}
+		return jsonResponse(404, {
+			error: {
+				code: "NOT_FOUND",
+				message: "Resource not found",
+				details: [],
+			},
+		});
+	},
+);
 	vi.stubGlobal("fetch", fetchMock);
 	return fetchMock;
 }
@@ -1032,5 +1033,81 @@ describe("/transactions CSV export", () => {
 			const button = screen.getByRole("button", { name: /Export CSV/ });
 			expect(button.hasAttribute("disabled")).toBe(true);
 		});
+	});
+});
+
+describe("withdraw cash dialog", () => {
+	it("opens from the header with the cash account as the fixed destination", async () => {
+		stubActivityApi({
+			"/api/activity?status=active&page=1&pageSize=20": () =>
+				jsonResponse(200, activityBody([])),
+			"/api/accounts?status=active": () =>
+				jsonResponse(200, {
+					accounts: [
+						{
+							id: "acc-1",
+							name: "HDFC Bank",
+							type: "bank",
+							openingBalanceMinor: 0,
+							currentBalanceMinor: 0,
+							status: "active",
+							archivedAt: null,
+							deletedAt: null,
+							createdAt: "",
+							updatedAt: "",
+						},
+						{
+							id: "acc-cash",
+							name: "Cash",
+							type: "cash",
+							openingBalanceMinor: 0,
+							currentBalanceMinor: 0,
+							status: "active",
+							archivedAt: null,
+							deletedAt: null,
+							createdAt: "",
+							updatedAt: "",
+						},
+					],
+					combinedBalanceMinor: 0,
+				}),
+		});
+		await renderRoute(<TransactionsPage />, "/transactions");
+		await waitFor(() =>
+			expect(screen.getByRole("button", { name: "Withdraw cash" })).toBeTruthy(),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Withdraw cash" }));
+		await waitFor(() =>
+			expect(
+				screen.getByText("Withdraw cash", {
+					selector: "[role=dialog] h2, h2",
+				}),
+			).toBeTruthy(),
+		);
+		// The destination is fixed to the cash account and shown read-only.
+		const destination = screen.getByLabelText(/To \(cash\)/i);
+		expect((destination as HTMLInputElement).value).toBe("Cash");
+	});
+
+	it("offers inline cash-account creation when no cash account exists", async () => {
+		stubActivityApi({
+			"/api/activity?status=active&page=1&pageSize=20": () =>
+				jsonResponse(200, activityBody([])),
+		});
+		await renderRoute(<TransactionsPage />, "/transactions");
+		await waitFor(() =>
+			expect(screen.getByRole("button", { name: "Withdraw cash" })).toBeTruthy(),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Withdraw cash" }));
+		await waitFor(() =>
+			expect(
+				screen.getByText("Withdraw cash", {
+					selector: "[role=dialog] h2, h2",
+				}),
+			).toBeTruthy(),
+		);
+		expect(screen.getByText(/you need a cash account/i)).toBeTruthy();
+		const nameInput = screen.getByLabelText(/cash account name/i) as HTMLInputElement;
+		expect(nameInput.value).toBe("Cash");
 	});
 });

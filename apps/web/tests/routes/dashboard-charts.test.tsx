@@ -57,6 +57,7 @@ const SUMMARY = {
 	incomeMinor: 100_000,
 	expenseMinor: 30_000,
 	netCashFlowMinor: 70_000,
+	cashWithdrawnMinor: 0,
 	categoryBreakdown: [
 		{
 			categoryId: "cat-1",

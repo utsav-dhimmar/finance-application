@@ -11,10 +11,12 @@ import {
 import type { AccountService } from "@/services/account-service";
 
 // One owner of every reporting inclusion rule: active and archived
-// transactions count, soft-deleted ones never do, and transfers are
-// structurally absent from the aggregation queries (different table), so they
-// can never enter income, expense, or category totals. The balance section
-// reuses the account service's list-with-balances — no duplicate balance math.
+// transactions count, soft-deleted ones never do, and income, expense, and
+// category totals are structurally safe from transfers (different table). The
+// one transfer-derived figure is cash withdrawn: non-deleted transfers into
+// cash-type accounts from non-cash sources, reported separately from income
+// and expense. The balance section reuses the account service's
+// list-with-balances — no duplicate balance math.
 
 // The reporting query seam: three aggregations over the user's non-deleted
 // transactions inside an inclusive calendar-date range. The transaction
@@ -45,8 +47,20 @@ export interface ReportTransactionQueries {
 	): Promise<Map<string, { incomeMinor: number; expenseMinor: number }>>;
 }
 
+// The transfer-side reporting seam: the period's cash-withdrawn total over an
+// inclusive calendar-date range, with the same lifecycle inclusion rules as
+// the transaction sums (archived counts, deleted does not).
+export interface ReportTransferQueries {
+	sumCashWithdrawnInRange(
+		userId: string,
+		from: string,
+		to: string,
+	): Promise<number>;
+}
+
 export interface ReportServiceDeps {
 	transactions: ReportTransactionQueries;
+	transfers: ReportTransferQueries;
 	// The balance section is the accounts endpoint's semantics, verbatim:
 	// active accounts only, combined over active accounts.
 	accounts: Pick<AccountService, "list">;
@@ -171,16 +185,30 @@ export function createReportService(deps: ReportServiceDeps) {
 				return { ok: false, code: "INVALID_PERIOD" };
 			}
 			const bounds = resolveReportPeriodBounds(parsed.data);
-			const [typeSums, breakdownRows, perDay, accountList] = await Promise.all([
-				deps.transactions.sumTypeEffectsInRange(userId, bounds.from, bounds.to),
-				deps.transactions.expenseByCategoryInRange(
-					userId,
-					bounds.from,
-					bounds.to,
-				),
-				deps.transactions.typeSumsPerDayInRange(userId, bounds.from, bounds.to),
-				deps.accounts.list(userId, "active"),
-			]);
+			const [typeSums, breakdownRows, perDay, cashWithdrawn, accountList] =
+				await Promise.all([
+					deps.transactions.sumTypeEffectsInRange(
+						userId,
+						bounds.from,
+						bounds.to,
+					),
+					deps.transactions.expenseByCategoryInRange(
+						userId,
+						bounds.from,
+						bounds.to,
+					),
+					deps.transactions.typeSumsPerDayInRange(
+						userId,
+						bounds.from,
+						bounds.to,
+					),
+					deps.transfers.sumCashWithdrawnInRange(
+						userId,
+						bounds.from,
+						bounds.to,
+					),
+					deps.accounts.list(userId, "active"),
+				]);
 			const breakdown = breakdownRows.map((row) => ({
 				categoryId: row.categoryId,
 				categoryName: row.categoryName,
@@ -196,6 +224,7 @@ export function createReportService(deps: ReportServiceDeps) {
 					incomeMinor: typeSums.incomeMinor,
 					expenseMinor: typeSums.expenseMinor,
 					netCashFlowMinor: typeSums.incomeMinor - typeSums.expenseMinor,
+					cashWithdrawnMinor: cashWithdrawn,
 					categoryBreakdown: breakdown,
 					comparison: buildComparison(mode, bounds.from, bounds.to, perDay),
 					accounts: accountList.accounts,

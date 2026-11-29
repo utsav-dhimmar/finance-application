@@ -22,6 +22,7 @@ function createReportServiceForEnv(env: AppBindings) {
 	const transferRepository = createTransferRepository(db);
 	return createReportService({
 		transactions: transactionRepository,
+		transfers: transferRepository,
 		accounts: createAccountService({
 			accounts: createAccountRepository(db),
 			// The report's balance section is the accounts endpoint's semantics;
@@ -59,7 +60,7 @@ const reportSummaryRoute = createRoute({
 		200: {
 			content: { "application/json": { schema: reportSummaryResponseSchema } },
 			description:
-				"Period overview: income, expense, net cash flow, expense breakdown by category, comparison series, and active-account balances",
+				"Period overview: income, expense, net cash flow, cash withdrawn, expense breakdown by category, comparison series, and active-account balances",
 		},
 		400: {
 			content: { "application/json": { schema: errorEnvelopeSchema } },

@@ -16,6 +16,7 @@ const summary: ReportSummaryResponse = {
 	incomeMinor: 100_000,
 	expenseMinor: 80_000,
 	netCashFlowMinor: 20_000,
+	cashWithdrawnMinor: 0,
 	categoryBreakdown: [
 		{
 			categoryId: "cat-1",

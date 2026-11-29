@@ -101,6 +101,7 @@ interface SummaryResponse {
 	incomeMinor: number;
 	expenseMinor: number;
 	netCashFlowMinor: number;
+	cashWithdrawnMinor: number;
 	categoryBreakdown: Array<{
 		categoryId: string;
 		categoryName: string | null;
@@ -172,6 +173,8 @@ describe("period happy paths", () => {
 		expect(summary.incomeMinor).toBe(50_000);
 		expect(summary.expenseMinor).toBe(20_000);
 		expect(summary.netCashFlowMinor).toBe(30_000);
+		// No transfers exist, so no cash was withdrawn in the period.
+		expect(summary.cashWithdrawnMinor).toBe(0);
 		expect(summary.categoryBreakdown).toEqual([
 			{
 				categoryId: food,
@@ -561,6 +564,7 @@ describe("scoping and empty data", () => {
 		expect(summary.incomeMinor).toBe(0);
 		expect(summary.expenseMinor).toBe(0);
 		expect(summary.netCashFlowMinor).toBe(0);
+		expect(summary.cashWithdrawnMinor).toBe(0);
 		expect(summary.categoryBreakdown).toEqual([]);
 		expect(summary.accounts).toEqual([]);
 		expect(summary.combinedBalanceMinor).toBe(0);
@@ -570,5 +574,103 @@ describe("scoping and empty data", () => {
 				(bucket) => bucket.incomeMinor === 0 && bucket.expenseMinor === 0,
 			),
 		).toBe(true);
+	});
+});
+
+async function seedTransfer(
+	cookie: string,
+	spec: {
+		sourceAccountId: string;
+		destinationAccountId: string;
+		amountMinor: number;
+		date: string;
+		status?: "active" | "archived" | "deleted";
+	},
+): Promise<void> {
+	const created = await fetchApp(
+		TRANSFERS_URL,
+		jsonResponseInit(
+			"POST",
+			{
+				id: uuidV7(),
+				sourceAccountId: spec.sourceAccountId,
+				destinationAccountId: spec.destinationAccountId,
+				amountMinor: spec.amountMinor,
+				date: spec.date,
+			},
+			cookie,
+		),
+	);
+	expect(created.status).toBe(201);
+	const { id } = (await created.json()) as { id: string };
+	if (spec.status !== undefined && spec.status !== "active") {
+		const transitioned = await fetchApp(
+			`${TRANSFERS_URL}/${id}/${spec.status === "archived" ? "archive" : "delete"}`,
+			jsonResponseInit("POST", undefined, cookie),
+		);
+		expect(transitioned.status).toBe(200);
+	}
+}
+
+describe("cash withdrawn measurement", () => {
+	it("reports withdrawals in the summary without touching income or expense", async () => {
+		const cookie = await freshCookie();
+		const bank = await createAccount(cookie, {
+			name: "HDFC Bank",
+			type: "bank",
+			openingBalanceMinor: 0,
+		});
+		const cash = await createAccount(cookie, {
+			name: "Cash",
+			type: "cash",
+			openingBalanceMinor: 0,
+		});
+		const salary = await createCategory(cookie, "Salary", "income");
+		const food = await createCategory(cookie, "Groceries", "expense");
+		await seedTransaction(cookie, {
+			type: "income",
+			amountMinor: 50_000,
+			date: "2026-01-10",
+			categoryId: salary,
+			accountId: bank.id,
+		});
+		await seedTransaction(cookie, {
+			type: "expense",
+			amountMinor: 20_000,
+			date: "2026-01-15",
+			categoryId: food,
+			accountId: bank.id,
+		});
+		// The withdrawal under test, a cash deposit (reverse direction), and a
+		// soft-deleted withdrawal that must not resurrect.
+		await seedTransfer(cookie, {
+			sourceAccountId: bank.id,
+			destinationAccountId: cash.id,
+			amountMinor: 5_000,
+			date: "2026-01-06",
+		});
+		await seedTransfer(cookie, {
+			sourceAccountId: cash.id,
+			destinationAccountId: bank.id,
+			amountMinor: 1_000,
+			date: "2026-01-07",
+		});
+		await seedTransfer(cookie, {
+			sourceAccountId: bank.id,
+			destinationAccountId: cash.id,
+			amountMinor: 9_000,
+			date: "2026-01-08",
+			status: "deleted",
+		});
+
+		const { status, body } = await getSummary(cookie, "?month=2026-01");
+		expect(status).toBe(200);
+		const summary = body as SummaryResponse;
+		expect(summary.cashWithdrawnMinor).toBe(5_000);
+		// The withdrawal, deposit, and deleted transfer leave income, expense,
+		// and net cash flow untouched.
+		expect(summary.incomeMinor).toBe(50_000);
+		expect(summary.expenseMinor).toBe(20_000);
+		expect(summary.netCashFlowMinor).toBe(30_000);
 	});
 });

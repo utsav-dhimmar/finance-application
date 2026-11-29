@@ -145,6 +145,10 @@ export const reportSummaryResponseSchema = z.object({
 	expenseMinor: z.number().int(),
 	// Income minus expenses; negative when the period spent more than it earned.
 	netCashFlowMinor: z.number().int(),
+	// Total cash withdrawn in the period: the sum of non-deleted transfers
+	// into cash-type accounts from non-cash sources over the same bounds.
+	// Reported separately — it never enters income, expense, or net cash flow.
+	cashWithdrawnMinor: z.number().int(),
 	// Expense-side breakdown, largest total first.
 	categoryBreakdown: z.array(categoryBreakdownItemSchema),
 	// Income-vs-expense pairs across the period's natural sub-periods.

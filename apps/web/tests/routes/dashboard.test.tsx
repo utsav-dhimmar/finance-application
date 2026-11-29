@@ -31,6 +31,7 @@ function summaryFixture(
 		incomeMinor: 100_000,
 		expenseMinor: 30_000,
 		netCashFlowMinor: 70_000,
+		cashWithdrawnMinor: 5_000,
 		categoryBreakdown: [
 			{
 				categoryId: "cat-1",
@@ -210,9 +211,11 @@ describe("/dashboard", () => {
 		expect(screen.getAllByText("Income").length).toBeGreaterThan(0);
 		expect(screen.getAllByText("Expenses").length).toBeGreaterThan(0);
 		expect(screen.getByText("Net cash flow")).toBeTruthy();
+		expect(screen.getByText("Cash withdrawn")).toBeTruthy();
 		expect(screen.getByText("₹1,000.00")).toBeTruthy();
 		expect(screen.getByText("₹300.00")).toBeTruthy();
 		expect(screen.getByText("₹700.00")).toBeTruthy();
+		expect(screen.getByText("₹50.00")).toBeTruthy();
 	});
 
 	it("defaults to the current month and requests that month", async () => {
@@ -378,6 +381,7 @@ describe("/dashboard", () => {
 					incomeMinor: 0,
 					expenseMinor: 0,
 					netCashFlowMinor: 0,
+					cashWithdrawnMinor: 0,
 					categoryBreakdown: [],
 				}),
 			),
@@ -392,6 +396,11 @@ describe("/dashboard", () => {
 		await waitFor(() =>
 			expect(screen.getByText("No activity this period")).toBeTruthy(),
 		);
+		// Zero is displayed as zero rather than hiding the figure; scope to the
+		// cash-withdrawn card since every stat card shows ₹0.00 here.
+		const withdrawnTitle = screen.getByText("Cash withdrawn");
+		const withdrawnCard = withdrawnTitle.closest(".p-5");
+		expect(withdrawnCard?.textContent).toContain("₹0.00");
 		expect(document.querySelector(".recharts-pie")).toBeNull();
 		expect(document.querySelector(".recharts-bar")).toBeNull();
 	});

@@ -381,3 +381,151 @@ describe("TransferRepository.update and lifecycle", () => {
 		expect(await repo.deleteIfDeleted(inserted.id)).toBe(false);
 	});
 });
+
+describe("TransferRepository.sumCashWithdrawnInRange", () => {
+	it("counts withdrawals into cash accounts from non-cash sources", async () => {
+		await insertTransfer({
+			destinationAccountId: thirdAccountId,
+			amountMinor: 5000,
+		});
+		await insertTransfer({
+			sourceAccountId: walletAccountId,
+			destinationAccountId: thirdAccountId,
+			amountMinor: 2500,
+		});
+		expect(await repo.sumCashWithdrawnInRange(userId, "2026-01-01", "2026-01-31")).toBe(
+			7500,
+		);
+	});
+
+	it("excludes cash-to-cash movements and cash deposits", async () => {
+		const secondCashAccountId = (
+			await accounts.insert({
+				id: uuidV7(),
+				userId,
+				name: "Pocket cash",
+				type: "cash",
+				openingBalanceMinor: 0,
+				createdAt: nowIso,
+				updatedAt: nowIso,
+			})
+		).id;
+		// Cash-to-cash: destination is cash but the source is cash too.
+		await insertTransfer({
+			sourceAccountId: thirdAccountId,
+			destinationAccountId: secondCashAccountId,
+			amountMinor: 1000,
+		});
+		// Deposit: the reverse direction, cash into a bank account.
+		await insertTransfer({
+			sourceAccountId: thirdAccountId,
+			destinationAccountId: bankAccountId,
+			amountMinor: 2000,
+		});
+		expect(await repo.sumCashWithdrawnInRange(userId, "2026-01-01", "2026-01-31")).toBe(
+			0,
+		);
+	});
+
+	it("includes archived withdrawals and excludes deleted ones", async () => {
+		await insertTransfer({
+			destinationAccountId: thirdAccountId,
+			amountMinor: 3000,
+			status: "archived",
+		});
+		await insertTransfer({
+			destinationAccountId: thirdAccountId,
+			amountMinor: 7000,
+			status: "deleted",
+		});
+		expect(await repo.sumCashWithdrawnInRange(userId, "2026-01-01", "2026-01-31")).toBe(
+			3000,
+		);
+	});
+
+	it("counts boundary dates exactly once and nothing outside the range", async () => {
+		await insertTransfer({
+			destinationAccountId: thirdAccountId,
+			amountMinor: 100,
+			date: "2026-02-01",
+		});
+		await insertTransfer({
+			destinationAccountId: thirdAccountId,
+			amountMinor: 200,
+			date: "2026-02-28",
+		});
+		// 2026 is not a leap year: February 29 does not exist, so the day after
+		// the inclusive end is March 1.
+		await insertTransfer({
+			destinationAccountId: thirdAccountId,
+			amountMinor: 400,
+			date: "2026-03-01",
+		});
+		await insertTransfer({
+			destinationAccountId: thirdAccountId,
+			amountMinor: 800,
+			date: "2026-01-31",
+		});
+		expect(await repo.sumCashWithdrawnInRange(userId, "2026-02-01", "2026-02-28")).toBe(
+			300,
+		);
+	});
+
+	it("isolates users and returns zero without qualifying transfers", async () => {
+		expect(await repo.sumCashWithdrawnInRange(userId, "2026-01-01", "2026-01-31")).toBe(
+			0,
+		);
+		const otherUserId = (
+			await users.insert({
+				id: uuidV7(),
+				email: "other-withdrawals@example.com",
+				passwordHash: "hash",
+				createdAt: nowIso,
+				updatedAt: nowIso,
+			})
+		).id;
+		const otherBankAccountId = (
+			await accounts.insert({
+				id: uuidV7(),
+				userId: otherUserId,
+				name: "Other bank",
+				type: "bank",
+				openingBalanceMinor: 0,
+				createdAt: nowIso,
+				updatedAt: nowIso,
+			})
+		).id;
+		const otherCashAccountId = (
+			await accounts.insert({
+				id: uuidV7(),
+				userId: otherUserId,
+				name: "Other cash",
+				type: "cash",
+				openingBalanceMinor: 0,
+				createdAt: nowIso,
+				updatedAt: nowIso,
+			})
+		).id;
+		await insertTransfer({
+			destinationAccountId: thirdAccountId,
+			amountMinor: 9000,
+		});
+		await repo.insert({
+			id: uuidV7(),
+			userId: otherUserId,
+			sourceAccountId: otherBankAccountId,
+			destinationAccountId: otherCashAccountId,
+			amountMinor: 123456,
+			date: "2026-01-15",
+			notes: null,
+			createdAt: nowIso,
+			updatedAt: nowIso,
+		});
+		expect(await repo.sumCashWithdrawnInRange(userId, "2026-01-01", "2026-01-31")).toBe(
+			9000,
+		);
+		expect(
+			await repo.sumCashWithdrawnInRange(otherUserId, "2026-01-01", "2026-01-31"),
+		).toBe(123456);
+	});
+});

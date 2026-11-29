@@ -6,6 +6,7 @@ import {
 	gte,
 	inArray,
 	lte,
+	ne,
 	or,
 	type SQL,
 	sql,
@@ -235,6 +236,44 @@ export function createTransferRepository(db: Db) {
 				);
 			}
 			return sums;
+		},
+
+		// Reporting aggregation for one user over an inclusive calendar-date
+		// range: total cash withdrawn — the sum of non-deleted transfers whose
+		// destination is a cash-type account and whose source is not. Includes
+		// archived transfers and excludes soft-deleted ones, matching every
+		// other reporting sum; cash-to-cash movements and cash deposits (cash
+		// → bank/wallet) never qualify.
+		async sumCashWithdrawnInRange(
+			userId: string,
+			from: string,
+			to: string,
+		): Promise<number> {
+			const rows = await db
+				.select({
+					total: sql<number>`COALESCE(SUM(${transfers.amountMinor}), 0)`,
+				})
+				.from(transfers)
+				.innerJoin(
+					sourceAccounts,
+					eq(sourceAccounts.id, transfers.sourceAccountId),
+				)
+				.innerJoin(
+					destinationAccounts,
+					eq(destinationAccounts.id, transfers.destinationAccountId),
+				)
+				.where(
+					and(
+						eq(transfers.userId, userId),
+						inArray(transfers.status, [...NON_DELETED_STATUSES]),
+						gte(transfers.date, from),
+						lte(transfers.date, to),
+						eq(destinationAccounts.type, "cash"),
+						ne(sourceAccounts.type, "cash"),
+					),
+				);
+			const total = rows[0]?.total;
+			return total === null || total === undefined ? 0 : Number(total);
 		},
 
 		// Signed sum of one account's non-deleted transfer effects: money out as
